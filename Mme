@@ -1,0 +1,184 @@
+--[[ 
+    MME V12 - PURPLE DARK EDITION
+    * Menü: Mor & Siyah Dinamik Tema
+    * Auto Bat: Sadece LED halka içindeki rakiplere vurur.
+    * Anti-Ragdoll + Auto Save + Targeted Steal + Jump/Speed
+]]
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local HttpService = game:GetService("HttpService")
+
+local Player = Players.LocalPlayer
+local char, hrp, hum
+local fileName = "MME_Purple_Config.json"
+
+--// AYARLAR
+local config = { speed = 50, jump = 50, reach = 15, radius = 25, slowfall = 5 }
+local toggles = { speed = false, jump = false, aura = false, steal = false, ragdoll = false, sfall = false }
+
+--// SAVE/LOAD
+local function save()
+    if writefile then pcall(function() writefile(fileName, HttpService:JSONEncode({c = config, t = toggles})) end) end
+end
+local function load()
+    if isfile and isfile(fileName) then
+        local s, res = pcall(function() return HttpService:JSONDecode(readfile(fileName)) end)
+        if s then for k,v in pairs(res.c) do config[k] = v end; for k,v in pairs(res.t) do toggles[k] = v end end
+    end
+end
+load()
+
+--// UI OLUŞTURMA (MOR & SİYAH)
+local sg = Instance.new("ScreenGui", Player:WaitForChild("PlayerGui")); sg.ResetOnSpawn = false
+local main = Instance.new("Frame", sg)
+main.Size = UDim2.new(0, 240, 0, 320)
+main.Position = UDim2.new(0.5, -120, 0.3, 0)
+main.BackgroundColor3 = Color3.fromRGB(10, 10, 12) -- Derin Siyah
+main.BorderSizePixel = 0
+main.Active, main.Draggable = true, true
+Instance.new("UICorner", main).CornerRadius = UDim.new(0, 10)
+
+local stroke = Instance.new("UIStroke", main); stroke.Thickness = 2.5; stroke.Color = Color3.fromRGB(150, 0, 255) -- Parlak Mor
+
+local title = Instance.new("TextButton", main)
+title.Size = UDim2.new(1, 0, 0, 35)
+title.BackgroundColor3 = Color3.fromRGB(20, 0, 40) -- Koyu Mor
+title.Text = "MME SPEED V12"
+title.TextColor3 = Color3.fromRGB(200, 100, 255)
+title.Font = "GothamBold"; title.TextSize = 14
+Instance.new("UICorner", title)
+
+local container = Instance.new("ScrollingFrame", main)
+container.Size = UDim2.new(1, -10, 1, -45)
+container.Position = UDim2.new(0, 5, 0, 40)
+container.BackgroundTransparency = 1; container.ScrollBarThickness = 0
+container.CanvasSize = UDim2.new(0,0,0,450)
+local list = Instance.new("UIListLayout", container); list.Padding = UDim.new(0, 6)
+
+--// BİLEŞEN FONKSİYONU
+local function createButton(name, tglKey, hasBox, configKey)
+    local f = Instance.new("Frame", container)
+    f.Size = UDim2.new(1, -5, 0, 50)
+    f.BackgroundColor3 = Color3.fromRGB(18, 18, 20)
+    Instance.new("UICorner", f)
+
+    local label = Instance.new("TextLabel", f)
+    label.Size = UDim2.new(0.6, 0, 0.5, 0); label.Position = UDim2.new(0, 8, 0, 2)
+    label.Text = name; label.TextColor3 = Color3.fromRGB(180, 180, 180)
+    label.Font = "GothamBold"; label.TextSize = 11; label.BackgroundTransparency = 1; label.TextXAlignment = "Left"
+
+    local btn = Instance.new("TextButton", f)
+    btn.Size = UDim2.new(0.95, 0, 0, 20); btn.Position = UDim2.new(0.025, 0, 0.55, 0)
+    btn.BackgroundColor3 = toggles[tglKey] and Color3.fromRGB(100, 0, 200) or Color3.fromRGB(30, 30, 35)
+    btn.Text = toggles[tglKey] and "ON" or "OFF"
+    btn.TextColor3 = Color3.new(1,1,1); btn.Font = "GothamBold"; btn.TextSize = 10
+    Instance.new("UICorner", btn)
+
+    if hasBox then
+        local box = Instance.new("TextBox", f)
+        box.Size = UDim2.new(0.3, 0, 0, 18); box.Position = UDim2.new(0.65, 0, 0.05, 0)
+        box.BackgroundColor3 = Color3.fromRGB(25, 25, 30); box.Text = tostring(config[configKey])
+        box.TextColor3 = Color3.fromRGB(200, 100, 255); box.Font = "GothamBold"; box.TextSize = 10
+        Instance.new("UICorner", box)
+        box.FocusLost:Connect(function() config[configKey] = tonumber(box.Text) or config[configKey]; save() end)
+    end
+
+    btn.MouseButton1Click:Connect(function()
+        toggles[tglKey] = not toggles[tglKey]
+        btn.Text = toggles[tglKey] and "ON" or "OFF"
+        btn.BackgroundColor3 = toggles[tglKey] and Color3.fromRGB(100, 0, 200) or Color3.fromRGB(30, 30, 35)
+        save()
+    end)
+end
+
+--// BUTONLAR
+createButton("SPEED MULTIPLIER", "speed", true, "speed")
+createButton("AUTO STEAL (ENEMY)", "steal", true, "radius")
+createButton("ANTI RAGDOLL", "ragdoll", false)
+createButton("JUMP BOOST & INF", "jump", true, "jump")
+createButton("AUTO BAT (AURA)", "aura", true, "reach")
+createButton("SLOW FALL", "sfall", true, "slowfall")
+
+--// CORE MOTOR
+local led = Instance.new("Part"); led.Shape = "Cylinder"; led.Material = "Neon"; led.Anchored, led.CanCollide = true, false; led.Transparency = 0.7
+
+RunService.Heartbeat:Connect(function()
+    char = Player.Character; if not char then return end
+    hrp = char:FindFirstChild("HumanoidRootPart"); hum = char:FindFirstChildOfClass("Humanoid")
+    if not hrp or not hum then return end
+
+    -- Speed
+    if toggles.speed and hum.MoveDirection.Magnitude > 0 then
+        hrp.AssemblyLinearVelocity = Vector3.new(hum.MoveDirection.X * config.speed, hrp.AssemblyLinearVelocity.Y, hum.MoveDirection.Z * config.speed)
+    end
+
+    -- Anti-Ragdoll
+    if toggles.ragdoll and (hum:GetState() == Enum.HumanoidStateType.Physics or hum:GetState() == Enum.HumanoidStateType.Ragdoll) then
+        hum:ChangeState(Enum.HumanoidStateType.Running)
+    end
+
+    -- Targeted Steal
+    if toggles.steal then
+        pcall(function()
+            for _, plot in pairs(workspace.Plots:GetChildren()) do
+                local sign = plot:FindFirstChild("PlotSign")
+                if sign and sign:FindFirstChild("YourBase") and sign.YourBase.Enabled == false then
+                    for _, pod in pairs(plot.AnimalPodiums:GetChildren()) do
+                        local spawn = pod.Base.Spawn
+                        if (spawn.Position - hrp.Position).Magnitude <= config.radius then
+                            local prompt = spawn.PromptAttachment:FindFirstChildOfClass("ProximityPrompt")
+                            if prompt then fireproximityprompt(prompt) end
+                        end
+                    end
+                end
+            end
+        end)
+    end
+
+    -- Auto Bat (Halka İçi Kontrol)
+    if toggles.aura then
+        led.Parent = workspace; led.CFrame = hrp.CFrame * CFrame.new(0,-3.2,0) * CFrame.Angles(0,0,math.rad(90))
+        led.Size = Vector3.new(0.1, config.reach*2, config.reach*2); led.Color = Color3.fromRGB(150, 0, 255)
+        
+        local targetFound = false
+        for _, p in pairs(Players:GetPlayers()) do
+            if p ~= Player and p.Character and p.Character:FindFirstChild("HumanoidRootPart") then
+                local dist = (hrp.Position - p.Character.HumanoidRootPart.Position).Magnitude
+                if dist <= config.reach then -- Eğer halkanın içindeyse
+                    targetFound = true
+                    break
+                end
+            end
+        end
+        
+        if targetFound then
+            local t = char:FindFirstChildOfClass("Tool")
+            if t then t:Activate() end
+        end
+    else led.Parent = nil end
+    
+    if toggles.sfall and hrp.AssemblyLinearVelocity.Y < -5 then
+        hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, -config.slowfall, hrp.AssemblyLinearVelocity.Z)
+    end
+end)
+
+UserInputService.JumpRequest:Connect(function()
+    if toggles.jump and hrp then hrp.AssemblyLinearVelocity = Vector3.new(hrp.AssemblyLinearVelocity.X, config.jump, hrp.AssemblyLinearVelocity.Z) end
+end)
+
+--// DINAMIK RENK GECISI (MOR TONLARI)
+RunService.RenderStepped:Connect(function()
+    local val = (math.sin(tick() * 2) + 1) / 2 -- 0 ile 1 arası dalgalanma
+    local c = Color3.fromRGB(100 + (val * 100), 0, 200 + (val * 55)) -- Mor tonları arası geçiş
+    stroke.Color = c
+    title.TextColor3 = c
+end)
+
+title.MouseButton1Click:Connect(function()
+    local open = container.Visible
+    TweenService:Create(main, TweenInfo.new(0.3, Enum.EasingStyle.Quart), {Size = open and UDim2.new(0,240,0,35) or UDim2.new(0,240,0,320)}):Play()
+    container.Visible = not open
+end)
